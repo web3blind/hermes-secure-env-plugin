@@ -15,6 +15,7 @@
   let codeMode = false;
   let paymentMode = false;
   let operationMode = false;
+  let seedMode = false;
   let targetPolicy = null;
 
   const controls = [];
@@ -130,6 +131,18 @@
     paymentMode = data.kind === 'browser_payment';
     if (paymentMode && (data.keys.length !== PAYMENT_KEYS.length || PAYMENT_KEYS.some((key, i) => data.keys[i] !== key))) throw new Error('invalid_response');
     operationMode = data.kind === 'secure_operation';
+    seedMode = data.kind === 'seed_backup';
+    if (seedMode) {
+      const keys = ['Backup encryption password', 'Repeat backup encryption password', 'Type BACKUP to approve this exact export'];
+      if (data.keys.length !== 3 || keys.some((k,i) => data.keys[i] !== k) || typeof data.summary !== 'string') throw new Error('invalid_response');
+      operationSummary.textContent = data.summary;
+      operationSummary.hidden = false;
+      submit.textContent = 'Approve encrypted seed backup and download';
+      const restore = document.createElement('a');
+      restore.href = '/static/seed-restore.html'; restore.download = 'secure-env-seed-restore.html';
+      restore.textContent = 'Download offline restore helper (save before closing this form)';
+      operationSummary.after(restore);
+    }
     if (operationMode) {
       if (data.keys.length !== 1 || data.keys[0] !== 'Secret' || typeof data.summary !== 'string' || !data.summary.trim()) throw new Error('invalid_response');
       operationSummary.textContent = data.summary;
@@ -163,6 +176,7 @@
       // new-password can open Chrome's password generator and intercept navigation.
       // Browsers may still override off; keep native masked inputs and Tab behavior.
       input.autocomplete = "off";
+      if (seedMode && index === 2) input.type = 'text';
       input.autocapitalize = "none";
       input.spellcheck = false;
       input.required = !optional;
@@ -210,6 +224,7 @@
       operationSummary.textContent += ' Only enter the transient verification code for the site shown above, not a password, card, API key or recovery seed.';
       submit.textContent = 'Fill verification code';
     }
+    if (seedMode) intro.textContent = 'Recovery seed export. Review the exact destination below. Enter a new strong password (16–1024 characters) twice, then type BACKUP to authorize. Never enter the seed here. Download the encrypted file and keep your password separately offline. Anyone with this link can authorize export; do not forward it. The server does not save your password to disk; in-memory redaction protection may retain it until profile teardown.';
     form.hidden = false;
     controls[0].focus();
   }
@@ -233,6 +248,9 @@
     if (terminal) return;
     const inputs = controls;
     const values = inputs.map((input) => input.value);
+    if (seedMode && (values[0].length < 16 || values[0].length > 1024 || values[0] !== values[1] || values[2] !== 'BACKUP')) {
+      values.fill(''); status.textContent = 'Use matching strong passwords of 16–1024 characters and type BACKUP to authorize.'; return;
+    }
     if (targetPolicy && !validTargetValue(values[0])) { values.fill(''); status.textContent = 'Enter the transient verification code with the declared exact length and format.'; return; }
     if (vault && inputs.length === VAULT_KEYS.length && !looksLikeAuthenticatorKey(values[VAULT_KEYS.length - 1])) {
       // Keep the one-time link usable: a typo in the optional field must not burn the capability.
@@ -254,6 +272,18 @@
       if (codeMode && response.filled !== true) throw new Error('fill_unconfirmed');
       if (paymentMode && response.saved !== true) throw new Error('save_unconfirmed');
       if (operationMode && response.completed !== true) throw new Error('operation_unconfirmed');
+      if (seedMode) {
+        if (response.backed_up !== true || !response.download || !/^seed-[a-f0-9]{32}\.senv-backup\.json$/.test(response.download.name)) throw new Error('backup_unconfirmed');
+        const bytes = Uint8Array.from(atob(response.download.data), c => c.charCodeAt(0));
+        const url = URL.createObjectURL(new Blob([bytes], {type:'application/json'}));
+        const link = document.createElement('a');
+        link.href = url; link.download = response.download.name;
+        link.textContent = 'Download encrypted seed backup again';
+        status.after(link); link.click();
+        window.addEventListener('pagehide', () => URL.revokeObjectURL(url), {once:true});
+        disableAndClear('Encrypted backup restored and verified privately. Save the encrypted download and keep your password separately. A private encrypted server copy also exists. Download delivery is not proof you have saved it.');
+        return;
+      }
       disableAndClear(paymentMode ? "Card saved to the encrypted Vault. No checkout was filled and no payment was authorized. You can close this page." : operationMode ? "Operation reported complete. You can close this page." : codeMode ? "Code filled in the browser. Check the site and submit its form if needed. You can close this page." : vault ? "Login saved to the encrypted Vault. The browser has not been filled or signed in. You can close this page." : "Secrets saved. You can close this page.");
     } catch (error) {
       const rejectedKey = vault && error && error.message === "invalid_authenticator_key";

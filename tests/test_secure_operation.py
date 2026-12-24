@@ -502,5 +502,10 @@ def test_registered_tool_rejects_unbound_request(tmp_path, monkeypatch, wrong):
                     task_id='wrong' if wrong == 'task' else 'sid', session_id='sid'))
             finally:
                 sc.clear_session_vars(vars)
-        assert result == {'success': False, 'status': 'session_binding'}
+        if wrong == 'arguments':
+            assert set(result) == {'error'}
+            assert result['error'].startswith('password: not a parameter of secure_operation.')
+            assert 'The tool was NOT invoked.' in result['error']
+        else:
+            assert result == {'success': False, 'status': 'session_binding'}
         assert not (home / 'secrets-ingress').exists()

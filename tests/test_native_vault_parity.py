@@ -6,6 +6,11 @@ from test_retained_login_frameworks import mount
 from secure_env_ingress import login_fill as lf
 
 
+def decode(value):
+    """Host JS helpers may return structured CDP values or JSON text."""
+    return json.loads(value) if isinstance(value, str) else value
+
+
 # All mutation strings below are fixed synthetic test stimuli, not untrusted JS.
 @pytest.mark.parametrize('framework',['vue','vuetify'])
 @pytest.mark.parametrize('change',[
@@ -77,14 +82,14 @@ def test_highest_native_score_and_dom_tie_order(env,monkeypatch):
 @pytest.mark.parametrize('mutation',[
  "document.querySelector('#p').style.opacity='0'",
  "document.querySelector('#p').setAttribute('name','new-name')",
- "document.querySelector('#p').removeAttribute('data-hermes-vault-slot')",
+ "{const e=document.querySelector('#p');for(const a of e.getAttributeNames())if(a.startsWith('data-hermes-vault-slot'))e.removeAttribute(a)}",
  "document.querySelector('#p').type='text'",
 ])
 def test_native_helper_differential(env,monkeypatch,mutation):
     from agent.vault_login_classifier import build_inspection_js, build_fill_js
     env.page.evaluate(build_inspection_js('comparison'))
     env.page.evaluate(mutation)
-    native=json.loads(env.page.evaluate(build_fill_js([{'index':1,'token':'current-password','value':'SYNTHETIC'}],env.origin,'comparison')))
+    native=decode(env.page.evaluate(build_fill_js([{'index':1,'token':'current-password','value':'SYNTHETIC'}],env.origin,'comparison')))
     expected=native['filled']>0
     env.page.reload()
     handle,_=backend(env,monkeypatch)
@@ -153,7 +158,7 @@ def test_native_url_origin_is_authority_in_sandboxed_https_document(env,monkeypa
     assert leaf.evaluate('location.origin')==env.origin
     leaf.evaluate(build_inspection_js('native-sandbox'))
     token='current-password' if mode=='login' else 'one-time-code'
-    native=json.loads(leaf.evaluate(build_fill_js([{'index':0,'token':token,'value':'SYNTHETIC'}],env.origin,'native-sandbox')))
+    native=decode(leaf.evaluate(build_fill_js([{'index':0,'token':token,'value':'SYNTHETIC'}],env.origin,'native-sandbox')))
     assert native['filled']==1
     leaf.evaluate('document.querySelector("#p").value=""')
     handle,resolved=backend(env,monkeypatch,mode=mode)
@@ -169,11 +174,11 @@ def test_saved_otp_skips_individually_unavailable_native_slots(env,monkeypatch,r
     from secure_env_ingress import nested_code as nc
     markup='<form>'+('<input autocomplete=one-time-code maxlength=1>'*6)+'</form>'
     env.page.set_content(markup)
-    rows=json.loads(env.page.evaluate(build_inspection_js('native-partial')))
+    rows=decode(env.page.evaluate(build_inspection_js('native-partial')))
     controls=classify_otp_controls([LoginControl.from_dict(r) for r in rows])
-    mutation='n=>[...document.querySelectorAll("input")].forEach((e,i)=>{if(n===0||i===2)e.removeAttribute("data-hermes-vault-slot")})'
+    mutation='n=>[...document.querySelectorAll("input")].forEach((e,i)=>{if(n===0||i===2)for(const a of e.getAttributeNames())if(a.startsWith("data-hermes-vault-slot"))e.removeAttribute(a)})'
     env.page.evaluate(mutation,remaining)
-    native=json.loads(env.page.evaluate(build_fill_js(build_otp_fills(controls,'123456'),env.origin,'native-partial')))
+    native=decode(env.page.evaluate(build_fill_js(build_otp_fills(controls,'123456'),env.origin,'native-partial')))
     assert native['filled']==remaining
     env.page.set_content(markup)
     handle,resolved=backend(env,monkeypatch,mode='totp')

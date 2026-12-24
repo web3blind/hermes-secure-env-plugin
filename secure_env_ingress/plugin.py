@@ -129,6 +129,9 @@ class LazyRuntime:
     def create_operation(self, owner, target):
         return self._get().create_operation(owner, target)
 
+    def create_seed_backup(self, owner, target):
+        return self._get().create_seed_backup(owner, target)
+
     def cancel_group(self, group_id):
         with self._lock:
             if self._runtime is not None:
@@ -775,7 +778,8 @@ def register(ctx):
             vault_binding = bind_vault_home(home)
             if (not isinstance(args, dict) or not {'handle', 'parent', 'origin'} <= set(args)
                     or set(args) - {'handle', 'parent', 'origin', 'mode', 'field_selector', 'frame'}
-                    or args.get('mode', 'login') not in ('login', 'totp')
+                    or args.get('mode', 'login') not in ('login', 'totp', 'confirmation')
+                    or args.get('mode') == 'confirmation' and not args.get('field_selector')
                     or any(not isinstance(v, str) or not 1 <= len(v) <= 256 for v in args.values())
                     or len(args['parent']) > 100 or len(args.get('frame', 'top')) > 100
                     or args.get('mode', 'login') == 'totp' and 'frame' in args):
@@ -812,7 +816,8 @@ def register(ctx):
                         target.supervisor.scope_guard = guard
                         return lf.fill_totp(target, args['handle'], guard)
                     target = lf.discover(task_id, args['parent'], args['origin'], guard,
-                                         args.get('field_selector'), args.get('frame'))
+                                         args.get('field_selector'), args.get('frame'),
+                                         confirmation=args.get('mode') == 'confirmation')
                     return lf.fill_login(target, args['handle'], guard)
             except Exception:
                 return {'success': False, 'status': 'target_refused'}
@@ -832,15 +837,15 @@ def register(ctx):
             raise
 
     ctx.register_tool(name='secure_login_fill', toolset='browser',
-        schema={'name': 'secure_login_fill', 'description': 'Secure ENV exact-parent native Vault login/password or saved TOTP fill. Only opaque handle, exact existing parent page and HTTPS destination origin; tab creator is irrelevant. Hermes supplies the selected parent automatically, never asks the human for IDs. mode=login (default) selects the highest-scoring native current-password input, supporting password-only/username-first, bounded nested/OOPIF/open or closed Shadow documents. The public identifier is typed separately before admission. mode=totp retains the original recognized OTP destination and checks saved-handle metadata origin before resolving the code. No passwords/codes in arguments, native fill/enter_code fallback, form submission, focus_page, origin-based sibling search or retry after unknown. Locked managers must first use the native supported unlock flow; unavailable prompts cannot be bypassed.',
+        schema={'name': 'secure_login_fill', 'description': 'Secure ENV exact-parent native Vault login/password or saved TOTP fill. Only opaque handle, exact existing parent page and HTTPS destination origin; tab creator is irrelevant. Hermes supplies the selected parent automatically, never asks the human for IDs. mode=login (default) selects the highest-scoring native current-password input, supporting password-only/username-first, bounded nested/OOPIF/open or closed Shadow documents. The public identifier is typed separately before admission. mode=confirmation is an explicit signup-password confirmation extension, requires field_selector and exactly one visible writable password input with confirm/repeat/retype-password semantics; it never makes new-password fields eligible in default login mode. mode=totp retains the original recognized OTP destination and checks saved-handle metadata origin before resolving the code. No passwords/codes in arguments, native fill/enter_code fallback, form submission, focus_page, origin-based sibling search or retry after unknown. Locked managers must first use the native supported unlock flow; unavailable prompts cannot be bypassed.',
                 'parameters': {'type': 'object', 'additionalProperties': False,
                                'required': ['handle', 'parent', 'origin'], 'properties': {
                     'handle': {'type': 'string', 'description': 'Opaque native login handle from Vault listing, never secret bytes'},
                     'parent': {'type': 'string', 'description': 'Exact existing selected parent page target; supplied by the agent, not human'},
                     'origin': {'type': 'string', 'description': 'Exact HTTPS destination document origin matching native metadata'},
-                    'mode': {'type': 'string', 'enum': ['login', 'totp'], 'default': 'login'},
-                    'field_selector': {'type': 'string', 'maxLength': 256, 'description': 'Optional discovery-only selector hint; never fill-time authority'},
-                    'frame': {'type': 'string', 'maxLength': 100, 'description': 'Login only: original frame ID or top; no endpoint/JS input'}}}},
+                    'mode': {'type': 'string', 'enum': ['login', 'totp', 'confirmation'], 'default': 'login'},
+                    'field_selector': {'type': 'string', 'maxLength': 256, 'description': 'Discovery-only selector; required for mode=confirmation. Never fill-time authority'},
+                    'frame': {'type': 'string', 'maxLength': 100, 'description': 'Login/confirmation only: original frame ID or top; no endpoint/JS input'}}}},
         handler=login_tool, is_async=True)
 
     from .exact_card import schema as exact_card_schema
@@ -857,6 +862,10 @@ def register(ctx):
         handler=payment_tool, is_async=True)
 
     from .operations import load_configured_consumers
+    from .seed_tool import register_seed_tool
+    register_seed_tool(ctx, home, read_settings, runtime_for,
+                       lambda: gateway_ref() if gateway_ref is not None else None,
+                       lambda: closed)
     load_configured_consumers(home, read_settings(home, consumer_config=True))
     ctx.register_tool(name='secure_operation', toolset='secure_env',
         schema={'name': 'secure_operation', 'description': 'Secure ENV: HTTPS secret entry for a pre-registered trusted one-shot operation. Not the browser login/password or verification-code form; browser secret entry does not require registering an operation for each website. Only public operation name and nonsensitive JSON parameters; NEVER send the secret in arguments or chat. HTTPS form displays a frozen summary before secret entry. The link is bearer authorization, not identity verification. Result is fixed status only.',

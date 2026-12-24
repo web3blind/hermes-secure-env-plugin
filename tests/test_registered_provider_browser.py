@@ -37,7 +37,9 @@ def test_registered_provider_native_parity(nested,tmp_path,monkeypatch,provider,
     leaf=next(f for f in nested.page.frames if f.url==provider+'/fields')
     ready(leaf)
     assert leaf.evaluate("[creditCardHolder,_KKnr,expiry_date,cccvc].every(e=>e.value==='')")
-    rows=json.loads(leaf.evaluate(build_inspection_js('synthetic-native-comparison')))
+    rows=leaf.evaluate(build_inspection_js('synthetic-native-comparison'))
+    if isinstance(rows,str):
+        rows=json.loads(rows)
     classified=[c for row in rows if (c:=classify_checkout_control(LoginControl.from_dict(row))) is not None]
     native=select_checkout_fills(classified,SECRET,PAYMENT_FIELDS)
     # Native does not contain the removed provider/name-specific cc-name fallback.

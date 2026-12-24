@@ -243,6 +243,9 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_file(_STATIC / "entry.css", "text/css; charset=utf-8")
         elif path == "/static/entry.js":
             self._send_file(_STATIC / "entry.js", "text/javascript; charset=utf-8")
+        elif path == '/static/seed-restore.html':
+            # Inert over HTTPS; the downloaded self-contained file runs offline.
+            self._send_file(_STATIC / 'seed-restore.html', 'text/plain; charset=utf-8')
         else:
             self._error(HTTPStatus.NOT_FOUND, "not_found")
 
@@ -353,6 +356,13 @@ class _Handler(BaseHTTPRequestHandler):
 
     @staticmethod
     def _validate_session_result(value: Any) -> dict[str, Any]:
+        if isinstance(value, dict) and value.get('kind') == 'seed_backup':
+            from .seed_backup import KEYS
+            if (set(value) != {'kind', 'label', 'keys', 'summary'} or value['keys'] != list(KEYS)
+                    or value['label'] != 'Encrypted recovery seed backup'
+                    or not isinstance(value['summary'], str) or len(value['summary']) > 2048):
+                raise RuntimeError('unsafe session response')
+            return value
         if isinstance(value, dict) and value.get('kind') == 'secure_operation':
             if (set(value) != {'label', 'keys', 'kind', 'summary'}
                     or value['keys'] != ['Secret']
@@ -390,6 +400,21 @@ class _Handler(BaseHTTPRequestHandler):
 
     @staticmethod
     def _validate_submit_result(value: Any) -> dict[str, Any]:
+        if isinstance(value, dict) and value.get('backed_up') is True:
+            import base64
+            if set(value) != {'backed_up', 'download'} or not isinstance(value['download'], dict):
+                raise RuntimeError('unsafe backup response')
+            download = value['download']
+            if (set(download) != {'name', 'data'} or not isinstance(download['name'], str)
+                    or not re.fullmatch(r'seed-[a-f0-9]{32}\.senv-backup\.json', download['name'])
+                    or not isinstance(download['data'], str) or len(download['data']) > 16384):
+                raise RuntimeError('unsafe backup response')
+            envelope = json.loads(base64.b64decode(download['data'], validate=True))
+            from .seed_backup import FORMAT, ITERATIONS
+            if (set(envelope) != {'format', 'iterations', 'aad', 'salt', 'iv', 'ciphertext'}
+                    or envelope['format'] != FORMAT or envelope['iterations'] != ITERATIONS):
+                raise RuntimeError('unsafe backup response')
+            return value
         if isinstance(value, dict) and value == {'completed': True}:
             return {'completed': True}
         if isinstance(value, dict) and value == {'filled': True}:

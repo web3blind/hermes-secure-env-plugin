@@ -45,7 +45,7 @@ async def test_setup_denies_nonowners_and_other_platform_even_in_trusted_chat(tm
 
 @pytest.mark.asyncio
 async def test_bootstrap_only_telegram_profile_env_not_ambient(tmp_path, monkeypatch):
-    with tempfile.TemporaryDirectory(dir='/tmp') as raw:
+    with tempfile.TemporaryDirectory(dir=tmp_path) as raw:
         home = Path(raw)
         home.chmod(0o700)
         env = home / '.env'

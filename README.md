@@ -8,6 +8,11 @@ A profile-scoped, on-demand HTTPS form for adding missing `.env` keys. `/senv` a
 
 **English-first, Linux/POSIX plugin.** Each installation requires its own trusted TLS certificate, verified renewal and Internet reachability. This release uses browser links; Telegram Mini App launch is not exposed by the generic command. Automated tests do not establish compatibility with every messenger client or screen reader. Never enter secrets in chat; enter them only in the HTTPS form.
 
+## New in 0.8.8
+
+- **Explicit password confirmation.** `secure_login_fill(mode="confirmation")` repeats a saved password only into one explicitly selected visible, writable password-confirmation input. `field_selector` is required. Default login classification is unchanged; ordinary new-password fields are not enabled. Exact parent/origin, native Vault metadata and dispatch guards remain required. No form submission is performed.
+- **Encrypted recovery-seed backup.** `secure_seed_backup` uses an exact existing parent, exact HTTPS page URL and narrow seed selector. A one-use protected form asks the authorized owner to review the descriptors and enter a new backup password twice. The seed is encrypted before leaving the captured browser context; only an encrypted artifact is saved/downloaded. The tool returns status and an artifact path, never seed/password. See [the complete format, consent, limitations and offline restore guide](secure_env_ingress/SEED_BACKUP.md). A bearer-link holder has export authority; use a trusted private destination. No reveal/export click, signing or transaction is performed.
+
 ## Admission disclosures
 
 The plugin runs in-process and uses internal Hermes Vault/classifier, redaction,
@@ -30,7 +35,7 @@ native-parity boundaries and the complete compatibility disclosures.
 
 YAML configuration uses bounded `ruamel.yaml>=0.18.16,<0.19`; PyYAML is not a plugin runtime dependency. Setup preserves the historical implicit scalar grammar and rejects duplicate keys, including collisions through YAML merges. Optional consumer config-read failures disable consumer discovery only; ordinary ingress config reads remain strict. A fresh-wheel registration and strict-YAML check is available in `tests/wheel_yaml_smoke.py`, run outside the checkout with an unmodified ruamel-based Hermes host on `PYTHONPATH`, an isolated `HOME`/`HERMES_HOME`, and `SENV_WHEEL_ROOT` pointing to the clean wheel environment.
 
-**0.8.7 requires Hermes >=0.22.2**. Its public captured-CDP dispatch seam is required; this does not establish catalog acceptance or universal browser-startup compatibility. Runtime requires Python 3.11+, POSIX ownership/modes, `flock`, `O_NOFOLLOW`, OpenSSL and the bounded dependencies in `pyproject.toml` / `uv.lock`.
+**0.8.8 requires Hermes >=0.22.2**. Its public captured-CDP dispatch seam is required; this does not establish catalog acceptance or universal browser-startup compatibility. Runtime requires Python 3.11+, POSIX ownership/modes, `flock`, `O_NOFOLLOW`, OpenSSL and the bounded dependencies in `pyproject.toml` / `uv.lock`.
 
 0.8.2 names the plugin tool `secure_env_vault` to avoid colliding with Hermes' native unified `browser_vault(action=...)`. There is no plugin `browser_vault` alias. Native Vault filling/listing remains separate; legacy Hermes >=0.21.7 exposes `browser_vault_list` / `browser_vault_fill`.
 
@@ -104,7 +109,7 @@ Before ingress settings exist, only explicit positive numeric IDs in the selecte
 
 The installer supports a bounded Debian/Ubuntu + systemd + snap path, checks prerequisites, installs missing packages after approval, and runs staging/production TLS and renewal checks through the hardened helpers. Unsupported distributions, busy ports, networking failures or missing privileges become an installation diagnosis task for the agent, not a reason to relax security. Existing services/firewall rules and gateway restarts are not changed without separate approval.
 
-Fresh setup starts with a dedicated test target. The agent verifies configuration, TLS and renewal; the owner enters a **made-up value only** in the real HTTPS form to confirm the external path. Adding real target profiles is a separate explicit choice. An already-loaded plugin refreshes its own settings on the next command; loading newly installed code may still require an owner-approved gateway restart.
+Fresh setup starts with a dedicated test target. The agent verifies configuration, TLS and renewal; the owner enters a **made-up value only** in the real HTTPS form to confirm the external path. Adding real target profiles is a separate explicit choice. An already-loaded plugin refreshes its own settings on the next command; loading new code requires a separate authorized activation through the host's supported plugin reload path. A full gateway restart is not implied by this package.
 
 ## Use
 

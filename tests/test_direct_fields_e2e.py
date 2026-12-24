@@ -25,6 +25,10 @@ async def test_direct_fields_persist_refresh_https_submit_and_replay(tmp_path, m
     existing = home / '.env'
     existing.write_text('SENV_TEST_VALUE="preserve-me"\n', encoding='utf-8')
     existing.chmod(0o600)
+    # Keep this synthetic listener alive for HTTP replay and refresh assertions;
+    # runtime E2Es independently verify idle shutdown of production's watcher.
+    from secure_env_ingress.runtime import IngressRuntime
+    monkeypatch.setattr(IngressRuntime, '_watch', lambda self: self._stop.wait())
     with registered(monkeypatch, home, settings=settings, trust_roots=root) as (manager, runner):
         reply = await dispatch(manager, runner, '/senv site_auth field1,field2')
         target = home / 'secrets-ingress' / 'site_auth.env'

@@ -1,7 +1,11 @@
 """Actual public Beget, disposable target and Vault, protected synthetic fill.
 
 No production account, no submission/click, no untrusted destination mocks.
+Explicit external integration: set SECURE_ENV_RUN_PUBLIC_BEGET=1 only in a
+separately approved network/live-browser environment. Never in offline acceptance.
 """
+import os
+import pytest
 import hashlib
 import importlib
 import json
@@ -11,6 +15,10 @@ from types import SimpleNamespace
 from test_retained_login_browser import backend
 
 
+@pytest.mark.skipif(
+    os.environ.get('SECURE_ENV_RUN_PUBLIC_BEGET') != '1',
+    reason='opt-in external/live-browser integration: SECURE_ENV_RUN_PUBLIC_BEGET=1',
+)
 def test_public_beget_runtime_directory(tmp_path,monkeypatch):
     from test_runtime_e2e import make_runtime
     runtime,settings,home,_=make_runtime(tmp_path,mini=False)

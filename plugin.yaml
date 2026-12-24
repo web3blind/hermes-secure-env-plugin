@@ -1,7 +1,7 @@
 name: secure-env-ingress
-version: 0.8.7
+version: 0.8.8
 requires_hermes: ">=0.22.2"
-description: "Secure ENV: Telegram HTTPS forms for login/password, TOTP keys, payment card storage/protected iframe fill, verification codes/passcodes, .env secrets and trusted operations."
+description: "Secure ENV: protected login/password confirmation, TOTP, payment fills, verification codes, encrypted recovery-seed backups, .env ingress and trusted operations."
 author: web3blind
 python_dependencies:
   - "cryptography>=50.0.0,<51"
@@ -13,5 +13,6 @@ provides_tools:
   - secure_login_fill
   - secure_payment_fill
   - secure_operation
+  - secure_seed_backup
 provides_hooks:
   - pre_gateway_dispatch

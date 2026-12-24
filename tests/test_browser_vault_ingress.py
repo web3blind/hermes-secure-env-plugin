@@ -5,6 +5,7 @@ import pytest
 
 from test_runtime_e2e import make_runtime, post
 from public_capture_helpers import PublicConnection, install_public_registry
+from test_retained_login_browser import browser as browser
 from secure_env_ingress.vault_ingress import VaultTarget, strict_origin, capture_browser_target
 
 
@@ -19,15 +20,16 @@ def test_strict_origin_rejects_malformed(origin):
 
 def test_capture_requires_existing_task_owned_browser(monkeypatch):
     from tools import browser_use_cli
-    monkeypatch.setattr(browser_use_cli, 'is_browser_use_cli_mode', lambda: False)
+    # Deliberate optional old-host API simulation, confined to this test.
+    monkeypatch.setattr(browser_use_cli, 'is_browser_use_cli_mode', lambda: False, raising=False)
     from tools import browser_tool as bt
     from secure_env_ingress.vault_ingress import assert_browser_target
     state = {'href': 'https://site.test/login'}
     connection = PublicConnection(task_id='task-1', page_session_id='page-1',
                                   evaluate=lambda expression: state['href'])
     registry = install_public_registry(monkeypatch, connection)
-    monkeypatch.setattr(bt, '_last_active_session_key', {})
-    monkeypatch.setattr(bt, '_active_sessions', {})
+    monkeypatch.setattr(bt, '_last_active_session_key', {}, raising=False)
+    monkeypatch.setattr(bt, '_active_sessions', {}, raising=False)
     with pytest.raises(ValueError, match='browser missing'):
         capture_browser_target('https://site.test', 'Site', 'task-1', 'task-1', 'session-key')
     with pytest.raises(ValueError, match='unbound task'):
@@ -54,16 +56,17 @@ def test_capture_requires_existing_task_owned_browser(monkeypatch):
         assert_browser_target(target)
 
 
-def test_browser_use_issues_and_submits_to_native_vault(tmp_path, monkeypatch):
-    """Exercise the compatibility binding through HTTPS submission, not a stub."""
+def test_browser_use_issues_and_submits_to_native_vault(tmp_path, monkeypatch, browser):
+    """Old-host capture simulation, real HTTPS/Vault, then current native CDP fill."""
     from tools import browser_use_cli, browser_tool
     from agent.vault_store import VaultStore
 
     runtime, cfg, home, root = make_runtime(tmp_path, mini=False)
     monkeypatch.setenv('HERMES_HOME', str(home))
-    monkeypatch.setattr(browser_use_cli, 'is_browser_use_cli_mode', lambda: True)
-    monkeypatch.setattr(browser_tool, '_last_active_session_key', {})
-    monkeypatch.setattr(browser_tool, '_active_sessions', {})
+    # Optional retired APIs are simulated only for the compatibility capture.
+    monkeypatch.setattr(browser_use_cli, 'is_browser_use_cli_mode', lambda: True, raising=False)
+    monkeypatch.setattr(browser_tool, '_last_active_session_key', {}, raising=False)
+    monkeypatch.setattr(browser_tool, '_active_sessions', {}, raising=False)
     install_public_registry(monkeypatch)
     try:
         target = capture_browser_target('https://site.test', 'Site', 'task', 'task', 'chat-key')
@@ -80,24 +83,38 @@ def test_browser_use_issues_and_submits_to_native_vault(tmp_path, monkeypatch):
         assert item['identifier'] == 'fixture@example.test'
         assert VaultStore(home / 'vault').resolve_secret(item['handle']) == {'password': 'synthetic-password'}
         assert 'synthetic-password' not in json.dumps(listed)
-        # Native fill path on a synthetic login control; no real site or secret
-        # enters the test browser. The native script must pin the saved origin.
+        # Retire the old-host simulation before exercising the current native
+        # wrapper. All JS and read-back now run against disposable real Chromium.
+        monkeypatch.undo()
+        monkeypatch.setenv('HERMES_HOME', str(home))
         from tools import browser_vault_tool
-        controls = [{'autocomplete': 'current-password', 'formIndex': 0,
-                     'index': 0, 'label': '', 'name': 'pw', 'type': 'password'}]
-        monkeypatch.setattr(browser_vault_tool, '_focus_bound_origin',
-                            lambda task, origin, kind: origin)
-        monkeypatch.setattr(browser_vault_tool, '_eval_js',
-                            lambda task, expr: {'success': True, 'result': json.dumps(controls)})
-        calls = []
-        def synthetic_fill(task, script):
-            calls.append((task, script))
-            return {'success': True, 'result': json.dumps({'filled': 1})}
-        monkeypatch.setattr(browser_vault_tool, '_eval_js_secret', synthetic_fill)
-        filled = json.loads(browser_vault_tool.browser_vault_fill(item['handle'], task_id='task'))
-        assert filled['success'] is True and filled['filled_fields'] == 1
-        assert filled['origin'] == target.origin and len(calls) == 1
-        assert target.origin in calls[0][1] and 'synthetic-password' not in json.dumps(filled)
+        url = target.origin + '/login'
+        browser.pages[url] = '<form><input id=p type=password autocomplete=current-password></form>'
+        page = browser.context.new_page()
+        page.goto(url)
+        try:
+            # Current native wrapper explicitly refuses automatic browser target
+            # selection. Verify no fallback write before the retained exact fill.
+            refused = json.loads(browser_vault_tool._handle_vault(
+                {'action': 'fill', 'handle': item['handle']}, task_id=browser.sup.task_id))
+            assert refused['success'] is False
+            assert refused['error_type'] == 'retained_target_required'
+            assert page.locator('#p').input_value() == ''
+            session = browser.context.new_cdp_session(page)
+            parent = session.send('Target.getTargetInfo')['targetInfo']['targetId']
+            session.detach()
+            from types import SimpleNamespace
+            from test_retained_login_browser import registered
+            selected = SimpleNamespace(home=home, settings=cfg, browser=browser,
+                                       parent=parent, origin=target.origin)
+            filled = registered(selected, monkeypatch, item['handle'])
+            assert filled['success'] is True and filled['filled_fields'] == 1, filled
+            assert filled['origin'] == target.origin
+            assert page.locator('#p').input_value() == 'synthetic-password'
+            assert page.url == url
+            assert 'synthetic-password' not in json.dumps(filled)
+        finally:
+            page.close()
     finally:
         runtime.close()
 

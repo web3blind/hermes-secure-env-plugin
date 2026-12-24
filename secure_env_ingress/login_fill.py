@@ -5,6 +5,7 @@ Only metadata/handles enter this API; secret resolution has no native-fill fallb
 """
 from dataclasses import dataclass
 import json
+import re
 import time
 
 from .bound_cdp import dispatch_scope
@@ -54,13 +55,30 @@ class LoginTarget:
     expires: float
 
 
-def discover(task, parent, origin, guard, field_selector=None, frame=None):
+def _confirmation_control(control):
+    """Additive explicit role; never relax the native login classifier."""
+    tokens = control.autocomplete.lower().split()
+    if control.type != 'password' or any(
+        token != 'new-password' and not token.startswith('section-')
+        for token in tokens
+    ):
+        return False
+    pattern = r'\b(?:confirm|repeat|retype)\s*(?:new\s*)?password\b|\bpassword\s*confirmation\b'
+    return any(
+        re.search(pattern, re.sub(r'[^a-z0-9]+', ' ', part.lower())) is not None
+        for part in (control.name, control.label)
+    )
+
+
+def discover(task, parent, origin, guard, field_selector=None, frame=None, *, confirmation=False):
     from . import nested_code as nc
     from .code_targets import _supervisor, _call
     from .parent_session import ParentSession
     from .exact_code import EXPORT_JS, selector
     from agent.vault_login_classifier import LoginControl, classify_login_control
     strict_origin(origin)
+    if confirmation and field_selector is None:
+        raise ValueError('confirmation requires explicit selector')
     if field_selector is not None:
         selector(field_selector)
     ps = ParentSession(_supervisor(task), parent)
@@ -102,14 +120,21 @@ def discover(task, parent, origin, guard, field_selector=None, frame=None):
                     raise ValueError('login inspection capacity')
                 rows=json.loads(raw)
                 for row in rows:
-                    c=classify_login_control(LoginControl.from_dict(row))
-                    if c is None or c.token!='current-password':
-                        continue
+                    control = LoginControl.from_dict(row)
+                    if confirmation:
+                        if not _confirmation_control(control):
+                            continue
+                        score = 100
+                    else:
+                        c = classify_login_control(control)
+                        if c is None or c.token != 'current-password':
+                            continue
+                        score = c.score
                     obj=lease.keep(sid,nc._invoke(sup,sid,inspect,'function(i){return this.nodes[i]}',(row['index'],),False)['objectId'])
                     if field_selector is not None and nc._invoke(sup,sid,obj,'function(s){return this.matches(s)}',(field_selector,)).get('value') is not True:
                         continue
                     # Native score then traversal/DOM order; descriptors only narrow discovery.
-                    candidates.append((sid,dg,obj,chain,c.score,lineage))
+                    candidates.append((sid,dg,obj,chain,score,lineage))
             # Native inspection selects within the requested document first.
             # Nested lookup extends an empty parent; unrelated frames are not
             # a refusal census once a destination (or explicit top) is selected.
@@ -130,8 +155,8 @@ def discover(task, parent, origin, guard, field_selector=None, frame=None):
                 if candidates:
                     return
         visit(sid,root,0)
-        if not candidates:
-            raise ValueError('no login target')
+        if not candidates or confirmation and len(candidates) != 1:
+            raise ValueError('no unique login target')
         sid,dg,obj,chain,_,selected_ancestry=max(candidates,key=lambda c:c[4])
         response=_call(sup,'Runtime.callFunctionOn',{'objectId':dg,
             'functionDeclaration':'function(e){return this.bind(e)}',

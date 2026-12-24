@@ -19,9 +19,9 @@ def test_numeric_ids():
 
 
 @pytest.fixture
-def private_root():
+def private_root(tmp_path):
     from tempfile import TemporaryDirectory
-    with TemporaryDirectory(prefix='senv-auth-', dir='/tmp') as directory:
+    with TemporaryDirectory(prefix='senv-auth-', dir=tmp_path) as directory:
         yield Path(directory)
 
 

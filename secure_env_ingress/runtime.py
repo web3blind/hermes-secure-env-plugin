@@ -41,7 +41,11 @@ class OperationTarget:
     thread: str
 
 
-class IngressRuntime:
+from .runtime_seed import SeedRuntime
+from .seed_backup import SeedTarget, KEYS as SEED_KEYS
+
+
+class IngressRuntime(SeedRuntime):
     def __init__(self, settings, home, bot_token, *, trust_roots=None):
         if os.geteuid() == 0:
             raise RuntimeError("secure ingress requires a non-root runtime account")
@@ -54,7 +58,9 @@ class IngressRuntime:
         self._store = CapabilityStore()
         self._targets = {}
         self._completion = None
+        self._seed_context = None
         self._vault_context = None
+        self._seed_active = None
         self._vault_binding = None
         self._code_groups = set()
         self._payment_groups = set()
@@ -226,6 +232,8 @@ class IngressRuntime:
         claim = self._store.peek(token)
         if claim is None or claim.group_id not in self._targets:
             raise HTTPError(410, 'invalid_session')
+        if isinstance(self._targets[claim.group_id], SeedTarget) and claim.mode != 'browser':
+            raise HTTPError(403, 'invalid_session')
         if claim.group_id in self._operation_groups and claim.mode != 'browser':
             raise HTTPError(403, 'invalid_session')
         if claim.mode == 'mini':
@@ -246,6 +254,9 @@ class IngressRuntime:
                 raise HTTPError(403, 'invalid_session')
             claim = self._claim(token, init_data)
             target = self._targets[claim.group_id]
+            if isinstance(target, SeedTarget):
+                return {'kind': 'seed_backup', 'label': 'Encrypted recovery seed backup',
+                        'keys': list(SEED_KEYS), 'summary': target.summary}
             if isinstance(target, OperationTarget):
                 return {'label': target.name, 'keys': list(OPERATION_KEYS),
                         'kind': 'secure_operation', 'summary': target.summary}
@@ -270,6 +281,8 @@ class IngressRuntime:
                 raise HTTPError(403, 'invalid_session')
             claim = self._claim(token, init_data)
             resolved = self._targets[claim.group_id]
+            if isinstance(resolved, SeedTarget):
+                return self._submit_seed_backup(token, claim, resolved, values)
             if isinstance(resolved, OperationTarget):
                 context = self._submit_operation(token, claim, resolved, values)
             else:
@@ -491,6 +504,11 @@ class IngressRuntime:
                 status = 'unknown'  # Revocation does not stop an already running callback.
             self._completion = None
             if not current[1].done():
+                if self._seed_context is not None and self._seed_context[0] == current[0]:
+                    self._seed_context = None
+                if self._seed_active is not None and self._seed_active[0] == current[0]:
+                    self._seed_active[2].set()
+                    self._seed_active = None
                 current[1].set_result({'status': status, **metadata})
             if self._vault_binding is not None and self._vault_binding[0] == current[0]:
                 self._vault_binding = None
@@ -511,6 +529,9 @@ class IngressRuntime:
             self._finish_completion('rejected', claim.group_id)
 
     def cancel_group(self, group_id):
+        active = self._seed_active
+        if active is not None and active[0] == group_id:
+            active[2].set()
         with self._lock:
             self._finish_completion('cancelled', group_id)
             if self._store.cancel_group(group_id):
@@ -520,6 +541,9 @@ class IngressRuntime:
 
     def cancel(self, owner):
         owner = ('telegram', str(owner)) if type(owner) is int else owner
+        active = self._seed_active
+        if active is not None and active[1] == owner:
+            active[2].set()
         with self._lock:
             if self._operation_inflight is not None and self._operation_inflight[1] == owner:
                 self._finish_completion('unknown', self._operation_inflight[0])
@@ -567,6 +591,9 @@ class IngressRuntime:
                     return
 
     def close(self):
+        active = self._seed_active
+        if active is not None:
+            active[2].set()
         with self._lock:
             self._closed = True
             self._stop.set()

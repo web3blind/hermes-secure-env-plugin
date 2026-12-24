@@ -70,6 +70,9 @@ async def test_canonical_named_primary_and_shared_satellite_and_unserved_fail_cl
     monkeypatch.setattr(hermes_constants, 'profile_name_for_home', lambda _: 'satellite')
     runner._profile_adapters = {'satellite': {}}
     runner._profile_failed_platforms = {'satellite': {Platform.TELEGRAM}}
+    # Current host retains bot ownership separately from the retry queue. A
+    # bot-owning secondary that is down is not a credential-free shared route.
+    runner._profile_bot_platforms = {'satellite': {Platform.TELEGRAM}}
     with pytest.raises(ValueError, match='transport unavailable'):
         await Delivery('this_chat', home).send_gateway(runner, 'telegram', 'origin', None, 'four')
     assert len(primary.sent) == 2

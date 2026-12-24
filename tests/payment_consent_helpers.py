@@ -24,7 +24,7 @@ def payment_consent(choice, *, session='synthetic-payment-consent', before_decis
         approval.register_gateway_notify(session, notify)
     try:
         from unittest.mock import patch
-        from tools import approval_gateway_wait
+        from approval import gateway_wait as approval_gateway_wait
         with patch.object(approval_gateway_wait, '_await_gateway_decision',
                           wraps=approval_gateway_wait._await_gateway_decision) as boundary:
             yield seen

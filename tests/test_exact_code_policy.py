@@ -100,6 +100,10 @@ def test_exact_card_or_login_payload_is_not_accepted(tmp_path, monkeypatch, tool
                 if mode is not None:
                     args['mode'] = mode
                 else:
+                    # The saved-card tool has no label parameter. Keep its
+                    # top-level payload valid so rejection tests code purpose,
+                    # not an unrelated unknown-key host-schema refusal.
+                    args.pop('label')
                     args.update(handle='synthetic-handle', parent='task-owned')
                 result = json.loads(registry.dispatch(tool, args, task_id='sid', session_id='sid'))
             finally:

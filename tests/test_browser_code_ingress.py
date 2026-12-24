@@ -18,7 +18,8 @@ def harness(tmp_path, monkeypatch):
     # Runtime E2Es separately verify listener shutdown and expiry.
     monkeypatch.setattr(runtime, '_watch', lambda: runtime._stop.wait())
     monkeypatch.setenv('HERMES_HOME', str(home))
-    monkeypatch.setattr(browser_use_cli, 'is_browser_use_cli_mode', lambda: True)
+    # Compatibility-only old-host mode; not a current-host API assertion.
+    monkeypatch.setattr(browser_use_cli, 'is_browser_use_cli_mode', lambda: True, raising=False)
     scripts = []
     state = {'href': 'https://site.test/challenge', 'page': 'page', 'controls': [{
         'autocomplete': 'one-time-code', 'formIndex': 0, 'index': 0, 'maxLength': 8,
@@ -29,7 +30,10 @@ def harness(tmp_path, monkeypatch):
         if expr == 'location.href':
             return state['href']
         scripts.append(expr)
-        if 'const expectedOrigin' in expr:
+        if 'const fills =' in expr:
+            # Old transport emulator, not native browser-fill acceptance. The
+            # host now inlines its origin guard instead of expectedOrigin.
+            assert 'window.location.origin !== "https://site.test"' in expr
             if state['href'].split('/')[2] != 'site.test':
                 return json.dumps({'refused': 'origin_changed'})
             return json.dumps({'filled': state.get('filled', 1)})
@@ -92,7 +96,7 @@ def test_localized_code_fallback_does_not_guess(harness, name, label, duplicate)
     _, token = issue(harness)
     assert post(cfg, root, '/submit', {
         'token': token, 'initData': '', 'values': ['A1B2C3']})[0] == 409
-    assert not any('const expectedOrigin' in script for script in scripts)
+    assert not any('const fills =' in script for script in scripts)
 
 
 @pytest.mark.parametrize('case,expected', [
@@ -121,7 +125,7 @@ def test_fail_closed_code_submission(harness, case, expected):
     assert post(cfg, root, '/session', {'token': token, 'initData': ''})[0] == 410
     assert not (home / 'vault').exists()
     if case != 'partial':
-        assert not any('const expectedOrigin' in script for script in scripts)
+        assert not any('const fills =' in script for script in scripts)
 
 
 @pytest.mark.parametrize('code', ['abc', 'a' * 17, 'ab cd', 'abcd\n', 'ab\x00cd', 'абвг'])
@@ -149,7 +153,7 @@ def test_page_changes_during_inspection_are_refused(harness):
 
     def switched(expr):
         result = original(expr)
-        if expr != 'location.href' and 'const expectedOrigin' not in expr:
+        if expr != 'location.href' and 'const fills =' not in expr:
             registry.connection.page_session_id = 'different-page'
         return result
 
@@ -179,7 +183,7 @@ def test_invalid_captures_refuse_secret_dispatch(harness, case, during_inspectio
 
         def changed(expr):
             value = evaluate(expr)
-            if expr != 'location.href' and 'const expectedOrigin' not in expr:
+            if expr != 'location.href' and 'const fills =' not in expr:
                 invalidate()
             return value
 
@@ -190,7 +194,7 @@ def test_invalid_captures_refuse_secret_dispatch(harness, case, during_inspectio
                           {'token': token, 'initData': '', 'values': ['A1B2C3']})
     assert status == 409 and 'filled' not in result
     assert len(scripts) == int(during_inspection)
-    assert not any('const expectedOrigin' in script for script in scripts)
+    assert not any('const fills =' in script for script in scripts)
     assert not any(handle.calls for handle in registry.handles[1:])
     assert links['completion'].result(timeout=1)['status'] in ('rejected', 'failed', 'unknown')
     assert post(cfg, root, '/session', {'token': token, 'initData': ''})[0] == 410

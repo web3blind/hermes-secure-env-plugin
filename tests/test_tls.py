@@ -30,6 +30,16 @@ def _cert(subject, issuer, public_key, issuer_key, *, ca=False, ip=None, not_bef
         .not_valid_before(not_before or now - dt.timedelta(minutes=5))
         .not_valid_after(not_after or now + dt.timedelta(days=2))
         .add_extension(x509.BasicConstraints(ca=ca, path_length=None), critical=True)
+        # Python 3.13+ enables strict X.509 validation: use a complete test PKI,
+        # rather than weakening verification on fixture HTTPS clients.
+        .add_extension(x509.SubjectKeyIdentifier.from_public_key(public_key), critical=False)
+        .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(issuer_key.public_key()), critical=False)
+        .add_extension(x509.KeyUsage(
+            digital_signature=not ca, content_commitment=False,
+            key_encipherment=not ca, data_encipherment=False,
+            key_agreement=False, key_cert_sign=ca, crl_sign=ca,
+            encipher_only=False, decipher_only=False,
+        ), critical=True)
     )
     if ip is not None:
         builder = builder.add_extension(

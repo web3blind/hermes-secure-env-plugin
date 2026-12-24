@@ -40,7 +40,7 @@ def test_native_and_plugin_names_are_independent(tmp_path, monkeypatch, runtime_
     manager = PluginManager(scope_key=str(home))
     import hermes_cli.plugins as plugins
     monkeypatch.setattr(plugins, '_plugin_manager', None)
-    monkeypatch.setitem(plugins._plugin_managers_by_home, home.resolve(), manager)
+    monkeypatch.setitem(plugins._plugin_managers_by_home, __import__('hermes_constants').hermes_home_key(home), manager)
     try:
         manager.discover_and_load()
         entry = registry.get_entry('secure_env_vault', scope=str(home))

@@ -180,7 +180,7 @@ def factory(public):
     manager = PluginManager(scope_key=str(home))
     import hermes_cli.plugins as plugins
     monkeypatch.setattr(plugins, '_plugin_manager', None)
-    monkeypatch.setitem(plugins._plugin_managers_by_home, home.resolve(), manager)
+    monkeypatch.setitem(plugins._plugin_managers_by_home, __import__('hermes_constants').hermes_home_key(home), manager)
     try:
         manager.discover_and_load()
         assert 'senv' in manager._plugin_commands

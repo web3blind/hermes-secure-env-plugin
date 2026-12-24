@@ -24,7 +24,7 @@ def registered(monkeypatch, home: Path, *, settings=None, config=None, trust_roo
     ctx = PluginContext(PluginManifest(name='secure-env-ingress', version='0.2.0'), manager)
     import hermes_cli.plugins as plugins
     monkeypatch.setattr(plugins, '_plugin_manager', None)
-    monkeypatch.setitem(plugins._plugin_managers_by_home, home.resolve(), manager)
+    monkeypatch.setitem(plugins._plugin_managers_by_home, __import__('hermes_constants').hermes_home_key(home), manager)
     manager._discovered = True
     if trust_roots is not None:
         from secure_env_ingress import runtime as ingress_runtime

@@ -1,4 +1,8 @@
-"""Browser Use compatibility binding through fresh public captured handles."""
+"""Old-host API simulation through fresh synthetic public captured handles.
+
+Optional retired mode/cache attributes are fixture-local, not assertions that
+the current host exposes them. Current native flows have retained/parity tests.
+"""
 import pytest
 
 from public_capture_helpers import PublicConnection, install_public_registry
@@ -21,11 +25,11 @@ def test_browser_exec_uses_existing_task_supervisor_not_legacy_cache(monkeypatch
         )
     connection = connections[name or 'named-a']
     registry = install_public_registry(monkeypatch, connection)
-    monkeypatch.setattr(browser_use_cli, 'is_browser_use_cli_mode', lambda: True)
+    monkeypatch.setattr(browser_use_cli, 'is_browser_use_cli_mode', lambda: True, raising=False)
     monkeypatch.setattr(browser_tool, '_active_sessions', {
         'task': {'owner_task_id': 'task', 'session_key': 'task'},
-    })
-    monkeypatch.setattr(browser_tool, '_last_active_session_key', {'task': 'task'})
+    }, raising=False)
+    monkeypatch.setattr(browser_tool, '_last_active_session_key', {'task': 'task'}, raising=False)
     target = capture_browser_target('https://site.test', 'Site', 'task', 'task', 'chat-key')
     assert target.browser_backend == 'browser-use' and target.browser_key == ''
     original = registry.handles[0]
@@ -49,7 +53,7 @@ def test_browser_exec_uses_existing_task_supervisor_not_legacy_cache(monkeypatch
     with pytest.raises(ValueError, match='page changed'):
         assert_browser_target(target)
     connection.evaluate = lambda expr: 'https://site.test/login'
-    monkeypatch.setattr(browser_use_cli, 'is_browser_use_cli_mode', lambda: False)
+    monkeypatch.setattr(browser_use_cli, 'is_browser_use_cli_mode', lambda: False, raising=False)
     with pytest.raises(ValueError, match='browser backend changed'):
         assert_browser_target(target)
 
@@ -57,7 +61,7 @@ def test_browser_exec_uses_existing_task_supervisor_not_legacy_cache(monkeypatch
 @pytest.mark.parametrize('case', ['original_invalid', 'replacement', 'fresh_invalid'])
 def test_invalid_original_or_current_capture_cannot_retarget(monkeypatch, case):
     from tools import browser_use_cli
-    monkeypatch.setattr(browser_use_cli, 'is_browser_use_cli_mode', lambda: True)
+    monkeypatch.setattr(browser_use_cli, 'is_browser_use_cli_mode', lambda: True, raising=False)
     registry = install_public_registry(monkeypatch)
     target = capture_browser_target('https://site.test', 'Site', 'task', 'task', 'chat-key')
     original = registry.handles[0]
@@ -82,7 +86,7 @@ def test_invalid_original_or_current_capture_cannot_retarget(monkeypatch, case):
 @pytest.mark.parametrize('capability', ['capture', 'is_valid', 'call'])
 def test_missing_public_capture_capability_fails_closed(monkeypatch, capability):
     from tools import browser_supervisor, browser_use_cli
-    monkeypatch.setattr(browser_use_cli, 'is_browser_use_cli_mode', lambda: True)
+    monkeypatch.setattr(browser_use_cli, 'is_browser_use_cli_mode', lambda: True, raising=False)
     registry = install_public_registry(monkeypatch)
     if capability == 'capture':
         monkeypatch.setattr(browser_supervisor.SUPERVISOR_REGISTRY, 'capture', None)
@@ -104,11 +108,11 @@ def test_legacy_target_rejects_backend_switch(monkeypatch):
     from tools import browser_tool, browser_use_cli
     install_public_registry(monkeypatch)
     monkeypatch.setattr(browser_tool, '_active_sessions', {
-        'task': {'owner_task_id': 'task', 'session_key': 'task'}})
-    monkeypatch.setattr(browser_tool, '_last_active_session_key', {'task': 'task'})
-    monkeypatch.setattr(browser_use_cli, 'is_browser_use_cli_mode', lambda: False)
+        'task': {'owner_task_id': 'task', 'session_key': 'task'}}, raising=False)
+    monkeypatch.setattr(browser_tool, '_last_active_session_key', {'task': 'task'}, raising=False)
+    monkeypatch.setattr(browser_use_cli, 'is_browser_use_cli_mode', lambda: False, raising=False)
     target = capture_browser_target('https://site.test', 'Site', 'task', 'task', 'chat-key')
     assert_browser_target(target)
-    monkeypatch.setattr(browser_use_cli, 'is_browser_use_cli_mode', lambda: True)
+    monkeypatch.setattr(browser_use_cli, 'is_browser_use_cli_mode', lambda: True, raising=False)
     with pytest.raises(ValueError, match='browser backend changed'):
         assert_browser_target(target)

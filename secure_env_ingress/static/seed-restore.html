@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'"><title>Offline Secure ENV seed restore</title><style>body{max-width:48rem;margin:2rem auto;padding:1rem;font:1.1rem system-ui}label,input,button,textarea{display:block;margin:.8rem 0}textarea{width:95%;min-height:8rem}input,button{font:inherit}pre{white-space:pre-wrap}</style></head>
+<body><h1>Offline encrypted seed restore</h1><p>Save this file, disconnect from the internet, and open it on your own trusted computer. Do not open it in an agent-controlled browser or share your screen. This file contains no network requests. Never send the backup password or restored phrase to chat. This restores bytes; it does not verify wallet ownership or BIP39 checksum.</p>
+<form id="restore"><label for="file">Encrypted .senv-backup.json file</label><input id="file" type="file" accept=".json" required><label for="password">Backup encryption password</label><input id="password" type="password" autocomplete="off" required><button type="submit">Decrypt privately on this device</button></form>
+<p id="status" role="status" tabindex="-1"></p><pre id="account"></pre><label for="phrase">Restored seed phrase — private</label><textarea id="phrase" readonly aria-label="Restored seed phrase — private"></textarea><button id="clear" type="button">Clear private output</button>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+let generation=0;
+function clear(){ generation++; $('phrase').value=''; $('password').value=''; $('account').textContent=''; }
+$('clear').onclick=()=>{clear();$('status').textContent='Cleared. Close this page when finished.';};
+$('restore').onsubmit=async event=>{
+ event.preventDefault(); const current=++generation; $('phrase').value=''; $('account').textContent='';
+ let password=$('password').value; $('password').value='';
+ try{
+  const file=$('file').files[0]; if(!file || file.size>16384)throw Error('invalid');
+  const e=JSON.parse(await file.text());
+  if(Object.keys(e).sort().join(',')!=='aad,ciphertext,format,iterations,iv,salt' || e.format!=='secure-env-seed-backup-v1' || e.iterations!==600000 || typeof e.aad!=='string' || e.aad.length>2048)throw Error('invalid');
+  const decode=s=>{if(typeof s!=='string'||s.length>8192)throw Error('invalid');return Uint8Array.from(atob(s),c=>c.charCodeAt(0));};
+  const salt=decode(e.salt),iv=decode(e.iv); if(salt.length!==16||iv.length!==12)throw Error('invalid');
+  const enc=new TextEncoder();
+  const material=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveKey']); password='';
+  const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},material,{name:'AES-GCM',length:256},false,['decrypt']);
+  const clear=await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:enc.encode(e.aad)},key,decode(e.ciphertext));
+  const result=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(clear));
+  if(Object.keys(result).sort().join(',')!=='account,page_url,phrase' || typeof result.phrase!=='string' || !/^[a-z]{1,16}( [a-z]{1,16}){11,23}$/.test(result.phrase))throw Error('invalid');
+  const meta=JSON.parse(e.aad);
+  if(meta.account!==result.account||meta.page_url!==result.page_url||result.phrase.split(' ').length!==meta.word_count)throw Error('invalid');
+  if(current!==generation)return;
+  $('phrase').value=result.phrase; $('account').textContent='Declared public account: '+result.account+'\nSource page: '+result.page_url;
+  $('status').textContent='Decrypted and authenticated locally. Keep the phrase private. No wallet has been imported or funded.';
+ }catch(_){if(current===generation)$('status').textContent='Unable to restore: wrong password, damaged file, unsupported format, or unavailable browser cryptography.';}
+ finally{password='';if(current===generation)$('status').focus();}
+};
+window.addEventListener('pagehide',clear);
+</script></body></html>

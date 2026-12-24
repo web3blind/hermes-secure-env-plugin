@@ -45,6 +45,20 @@ def test_privileged_verification_accepts_root_owned_openssl_ancestry(monkeypatch
     trust_roots = tmp_path / "offline-root.pem"
     trust_roots.write_text("test root", encoding="utf-8")
     monkeypatch.setattr(tls.os, "geteuid", lambda: 0)
+    # This is an ownership-branch unit test, not a claim about a sandbox's UID
+    # mapping. Model root metadata on only the executable/ancestry; preserve
+    # real mode/type bits. Actual privileged execution remains stubbed below.
+    openssl = Path('/usr/bin/openssl').resolve(strict=True)
+    ancestry = {openssl, *openssl.parents}
+    real_stat = Path.stat
+    def root_owned_stat(path, *args, **kwargs):
+        info = real_stat(path, *args, **kwargs)
+        if path not in ancestry:
+            return info
+        values = list(info)
+        values[4] = 0
+        return os.stat_result(values)
+    monkeypatch.setattr(Path, 'stat', root_owned_stat)
     calls = _capture_run(monkeypatch)
 
     tls._verify_chain([b"leaf certificate"], trust_roots)

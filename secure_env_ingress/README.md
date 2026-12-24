@@ -12,6 +12,11 @@ This is the runtime-only catalog distribution, without privileged certificate in
 
 `/senv setup` sends a fixed installation-only request using the host's existing injection permission, or supplies copyable ordinary-message text when injection is denied. Privileged changes need separate approval. No listener starts on import; TLS, target binding and owner authorization are checked before issuing a capability. Existing keys are never overwritten.
 
+## New in 0.8.8
+
+- **Explicit password confirmation.** `secure_login_fill(mode="confirmation")` repeats a saved password only into one explicitly selected visible, writable password-confirmation input. `field_selector` is required. Default login classification is unchanged; ordinary new-password fields are not enabled. Exact parent/origin, native Vault metadata and dispatch guards remain required. No form submission is performed.
+- **Encrypted recovery-seed backup.** `secure_seed_backup` uses an exact existing parent, exact HTTPS page URL and narrow seed selector. A one-use protected form asks the authorized owner to review the descriptors and enter a new backup password twice. The seed is encrypted before leaving the captured browser context; only an encrypted artifact is saved/downloaded. The tool returns status and an artifact path, never seed/password. See [the complete format, consent, limitations and offline restore guide](SEED_BACKUP.md). A bearer-link holder has export authority; use a trusted private destination. No reveal/export click, signing or transaction is performed.
+
 ## Browser Vault parity (0.8.7)
 
 Browser destination checks deliberately follow default Hermes Browser Vault:

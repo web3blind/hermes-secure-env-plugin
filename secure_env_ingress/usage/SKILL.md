@@ -71,6 +71,26 @@ username-first forms use the same native classifier; public identifiers are
 not rewritten by this tool. Locked managers require the native supported
 unlock flow, then a fresh request. An unavailable unlock surface is not bypassed.
 
+For an explicitly requested signup password confirmation use
+`mode:"confirmation"` with a required `field_selector` and the exact `parent`
+and HTTPS `origin`. This additive role is not native default-login parity:
+default `mode:"login"` still refuses confirmation/new-password controls.
+Discovery requires exactly one visible writable password input with clear
+English confirm/repeat/retype-password semantics and empty/new-password (or
+section-prefixed) autocomplete metadata. Current-password, OTP/payment and
+other conflicting autocomplete roles, ambiguity, plain text and ordinary
+new-password fields without confirmation semantics are refused before password
+resolution. `frame` can narrow the same bounded traversal as login. Only the
+selected field receives the saved password; the tool does not copy from another
+DOM input, fill the whole signup form, accept terms or submit. The existing
+origin/handle/unlock/owner/capture/session/type/stamp/redaction checks remain.
+Unsupported labels/locales need a reviewed classifier extension, not a selector
+or OTP fallback.
+
+```json
+{"handle":"vault_example","parent":"EXACT_EXISTING_SELECTED_PAGE_ID","origin":"https://example.com","mode":"confirmation","field_selector":"input[placeholder=\"Confirm Password\"]","frame":"top"}
+```
+
 For a saved authenticator key use `mode:"totp"`. Saved TOTP uses native OTP
 classification and native whole-code/split-box selection, not a human code
 prompt. Handle metadata must match the destination **before** `resolve_otp`
@@ -140,5 +160,30 @@ the superseded contract, not current security guarantees. Local tests do not
 establish catalog acceptance, live activation, or universal compatibility.
 
 ## Other destinations
+
+### Protected encrypted recovery-seed backup
+
+`secure_seed_backup` is a separate reviewed route, never code mode or an
+operations consumer. Supply only public `parent`, exact HTTPS `page_url`
+(no query/fragment), narrow top-document `seed_selector`, `word_count`
+(12/15/18/21/24), and public `account` label. Do not extract the seed with
+browser_exec, terminal, screenshots or a model-generated callback. Do not put a
+password or phrase in arguments. It retains original nodes without value reads,
+then sends the owner a one-use HTTPS summary. The owner enters a new backup
+password twice and types BACKUP there. Protected isolated code encrypts the
+phrase; only ciphertext crosses CDP. Independent private restore verification
+precedes a 0600 encrypted server artifact and human HTTPS encrypted download.
+Tool output contains only path/status/public label. No reveal click, wallet
+import, signing, transaction, sibling search, iframe/Shadow crawler, BIP39
+checksum or key/account ownership verification is provided. Unsupported Meteor
+markup must refuse, not trigger ordinary secret extraction.
+
+The human must save the encrypted file off-server and keep the password
+separately. Download the optional self-contained offline restore helper before
+submitting; the server can stop afterward. Never use a live backup in an
+agent-controlled restore browser. Unknown outcomes must not be retried blindly.
+Bearer-link holders can approve export; use a private trusted destination.
+See `SEED_BACKUP.md` for format, restoration, limitations, memory/redaction
+retention and separately reviewed changed-file activation/new-session schema.
 
 For add-only dotenv variables use `/senv profile KEY1,KEY2`; never supply values in chat. For allowlisted trusted operations use `secure_operation`, following its declared fields and owner/verified-principal policy. See the bundled setup and operations guides.
